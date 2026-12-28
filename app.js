@@ -1,4 +1,5 @@
 'use strict';
+const APP_VERSAO='2';
 
 /* ===== 1. DADOS DA PLANILHA "ESCALA ISAÍAS 6" =====
    Depois da primeira publicação pelo app, passa a valer o arquivo dados.json. */
@@ -84,7 +85,8 @@ const diaNiver=n=>{const[m,d]=n.split('-').map(Number);return diaMes(d,m-1)};
 const proximoNiver=n=>{const h=hoje(),a=Number(h.slice(0,4)),d=iso(data(a+'-'+n));return d<h?iso(data((a+1)+'-'+n)):d};
 
 /* ===== 4. ESCALA =====
-   O rodízio se repete toda sexta, sem data final. Mudou a equipe? Um novo rodízio começa na data escolhida e o passado não muda. */
+   Cada sexta que a liderança monta fica gravada em "trocas", com as quatro pessoas na mesma data.
+   O rodízio só preenche as sextas que ninguém montou. */
 let publicado=ler('publicado',null),rascunho=ler('rascunho',null);
 if(!publicado||publicado.atualizadoEm<DADOS_INICIAIS.atualizadoEm)publicado=DADOS_INICIAIS;
 let D=rascunho||publicado;
@@ -109,15 +111,38 @@ function semanasDe(r,ate){
   }
   return c.lista;
 }
-const PAPEIS=['m','mc','i','ic'];
-function escalaBase(s){
+const PAPEIS=['m','mc','i','ic'],VAZIA={m:'',mc:'',i:'',ic:''};
+const automatico=()=>D.automatico!==false;
+function sugestao(s){
   const r=rodizioEm(s);if(!r)return null;
   const n=semanas(r.inicio,s);return semanasDe(r,n)[n];
 }
 function escala(s){
-  const b=escalaBase(s),t=D.trocas[s];
-  if(!b&&!t)return null;
-  return{m:'',mc:'',i:'',ic:'',...b,...t,troca:!!(t&&b&&PAPEIS.some(k=>k in t&&t[k]!==b[k]))};
+  const t=D.trocas[s],g=sugestao(s);
+  if(!t&&!g)return null;
+  return{...VAZIA,...(automatico()?g:null),...t};
+}
+/* completa os espaços vazios com o rodízio, sem repetir ninguém na mesma sexta */
+function completar(s,e){
+  const g=sugestao(s),r=ultimoRodizio(),l={...VAZIA},usados=new Set(PAPEIS.map(k=>e[k]).filter(Boolean));
+  for(const k of PAPEIS){
+    l[k]=e[k]||'';
+    if(l[k]||!g)continue;
+    l[k]=[g[k],...(k[0]==='m'?r.ministradores:r.intercessores)].find(x=>x&&!usados.has(x))||'';
+    if(l[k])usados.add(l[k]);
+  }
+  return l;
+}
+function salvarLinhas(linhas,redesenhar){
+  mudar(d=>{
+    for(const[s,l]of Object.entries(linhas)){
+      const{local,cancelado}=d.trocas[s]||{},t={m:l.m,mc:l.mc,i:l.i,ic:l.ic};
+      if(local)t.local=local;
+      if(cancelado)t.cancelado=true;
+      if(!rodizioEm(s)&&!local&&!cancelado&&PAPEIS.every(k=>!t[k]))delete d.trocas[s];
+      else d.trocas[s]=t;
+    }
+  },redesenhar);
 }
 function sextasDoMes(a,m){
   const r=[];let s=proximaSexta(iso(new Date(a,m,1,12)));
@@ -177,11 +202,12 @@ function linkAgenda({titulo,data:dt,hora,local,obs,anual}){
 }
 
 /* ===== 6. SALVAR, SINCRONIZAR E PUBLICAR ===== */
-function mudar(f){
+function mudar(f,redesenhar=true){
   if(!rascunho){rascunho=clone(publicado);rascunho.baseEm=publicado.atualizadoEm}
   f(rascunho);
   rascunho.atualizadoEm=new Date().toISOString();
-  D=rascunho;gravar('rascunho',rascunho);desenhar();
+  D=rascunho;gravar('rascunho',rascunho);
+  if(redesenhar)desenhar();
 }
 const emBase64=t=>{const b=new TextEncoder().encode(t);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)};
 function fecharRascunho(){const n=clone(rascunho||publicado);delete n.baseEm;n.atualizadoEm=new Date().toISOString();return n}
@@ -231,25 +257,32 @@ async function publicar(){
   await GH.enviar('dados.json',emBase64(JSON.stringify(n)));
   publicado=n;rascunho=null;D=n;gravar('publicado',n);gravar('rascunho',null);
   fechar();desenhar();aviso('Publicado. A equipe recebe assim que o GitHub atualizar o site.');
+  completarIcones().catch(e=>console.error(e));
 }
 function abrirPublicacao(){
-  const c=GH.cfg();
+  const c=GH.cfg(),p=new URLSearchParams({name:'App Isaias 6.8',description:'Publicar a escala pelo app',expires_in:'365',contents:'write'});
+  if(c.dono)p.set('target_name',c.dono);
   modal('Publicar para a equipe',`<p>O que você muda fica só neste aparelho até ser publicado. Há dois jeitos.</p>
   <h3>Direto pelo app</h3>
-  <p>Prepare uma vez só. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Crie uma chave no GitHub</a> com estas opções:</p>
-  <ul class="linhas" style="margin:12px 0"><li><div class="corpo"><b>Repository access</b><small>Only select repositories, e escolha o repositório do app</small></div></li><li><div class="corpo"><b>Permissions, Contents</b><small>Read and write</small></div></li></ul>
+  <p>Prepare uma vez só, com a sua conta do GitHub:</p>
+  <ol class="passos">
+    <li><a href="https://github.com/settings/personal-access-tokens/new?${esc(p)}" target="_blank" rel="noopener">Abra a página da chave</a>. Ela já vem quase toda preenchida.</li>
+    <li>Em “Repository access”, marque “Only select repositories” e escolha o repositório do app.</li>
+    <li>No fim da página, toque em “Generate token” e copie o código que aparecer.</li>
+    <li>Cole o código no campo Chave, aqui embaixo.</li>
+  </ol>
   <form data-form="github">
     <label class="campo">Usuário do GitHub<input name="dono" value="${esc(c.dono)}" autocapitalize="none" required></label>
     <label class="campo">Nome do repositório<input name="repo" value="${esc(c.repo)}" autocapitalize="none" required></label>
     <label class="campo">Chave<input name="token" type="password" value="${esc(c.token)}" autocomplete="off" required></label>
-    <p class="nota">A chave fica guardada só neste aparelho. Não mande para ninguém.</p>
+    <p class="nota">A chave fica guardada só neste aparelho e vale por um ano. Não mande para ninguém.</p>
     <div class="botoes"><button class="bt cheio">Conectar e publicar</button></div>
   </form>
   <h3>Pelo site do GitHub</h3><p>Baixe o arquivo dados.json e envie para o repositório, no lugar do anterior.</p>
   <div class="botoes"><button class="bt" data-acao="baixarDados">Baixar dados.json</button></div>`);
 }
 
-/* ===== 7. INSTALAÇÃO ===== */
+/* ===== 7. INSTALAÇÃO E ÍCONE ===== */
 let convite=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();convite=e});
 addEventListener('appinstalled',()=>{convite=null;aviso('App instalado.')});
@@ -260,28 +293,47 @@ async function instalar(){
   <h3>iPhone</h3><p>Abra no Safari, toque em Compartilhar e em “Adicionar à Tela de Início”.</p>
   <h3>Computador</h3><p>Abra no Chrome ou no Edge e clique no ícone de instalar, no fim da barra de endereço.</p>`);
 }
-async function verIcones(){
-  if(!navigator.onLine)return;
-  let r;try{r=await fetch('icone-512.png',{method:'HEAD',cache:'no-store'})}catch(e){return}
-  const alvo=$('#passoIcones');
-  if(r.status!==404||!alvo)return;
-  alvo.hidden=false;
-  alvo.innerHTML='<section class="papel"><h2>Falta um passo para instalar</h2><p>Crie os dois ícones do app com o logo do projeto e envie para o GitHub, junto com os outros arquivos.</p><div class="botoes"><button class="bt cheio" data-acao="icones">Criar os ícones</button></div></section>';
+/* o ícone vem pronto no arquivo icone.svg; aqui ele vira PNG para quem precisa */
+async function iconePng(t){
+  const i=await carregarImg('icone.svg');if(!i)return'';
+  const cv=document.createElement('canvas');cv.width=cv.height=t;
+  cv.getContext('2d').drawImage(i,0,0,t,t);
+  return cv.toDataURL('image/png');
 }
-async function icones(){
-  const a=await desenharIcone(192),b=await desenharIcone(512);
-  if(GH.cfg().token){
-    aviso('Enviando os ícones…');
-    await GH.enviar('icone-192.png',a.toDataURL('image/png').split(',')[1]);
-    await GH.enviar('icone-512.png',b.toDataURL('image/png').split(',')[1]);
-    return aviso('Ícones enviados para o GitHub.');
-  }
-  a.toBlob(x=>baixar(x,'icone-192.png'),'image/png');
-  setTimeout(()=>b.toBlob(x=>baixar(x,'icone-512.png'),'image/png'),900);
-  aviso('Dois arquivos baixados: icone-192.png e icone-512.png. Envie os dois para o GitHub.');
+async function ajustarIcone(){
+  const p=await iconePng(180);if(!p)return;
+  $('link[rel="icon"]').href='icone.svg';
+  $('link[rel="apple-touch-icon"]').href=p;
+}
+/* na primeira publicação, grava as versões PNG no GitHub para os navegadores que não aceitam SVG */
+async function completarIcones(){
+  const r=await GH.pedir('icone-512.png','application/vnd.github.object+json');
+  if(r.status!==404)return;
+  const a=await iconePng(192),b=await iconePng(512);if(!a||!b)return;
+  const m=await(await fetch('manifest.webmanifest',{cache:'no-store'})).json();
+  await GH.enviar('icone-192.png',a.split(',')[1]);
+  await GH.enviar('icone-512.png',b.split(',')[1]);
+  const png=(t,uso)=>({src:'icone-'+t+'.png',sizes:t+'x'+t,type:'image/png',purpose:uso});
+  m.icons=[png(192,'any'),png(512,'any'),png(512,'maskable')];
+  await GH.enviar('manifest.webmanifest',emBase64(JSON.stringify(m,null,2)));
 }
 
 /* ===== 8. TELAS ===== */
+document.head.insertAdjacentHTML('beforeend',`<style>
+.mt-lista{margin-top:20px}
+.mt{display:grid;gap:12px;padding:20px 0;border-top:3px solid #000}
+.mt:first-child{padding-top:0;border-top:0}
+.mt-dia{font:400 52px/1 var(--cartaz);color:var(--vermelho)}
+.mt-nomes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mt-nomes label{min-width:0;font-size:14px;font-weight:700}
+.mt-nomes select{display:block;width:100%;min-height:48px;margin-top:4px;padding:8px;border:2px solid #000;background:#fff;color:#000;font-size:16px;font-weight:400}
+.mt-alerta{margin-top:12px;padding-left:10px;border-left:8px solid var(--vermelho);font-weight:600}
+.mt-alerta:empty{display:none}
+.mt .bt{margin-top:12px}
+.passos{margin:12px 0;padding-left:22px;list-style:decimal}
+.passos li{margin-bottom:10px}
+@media(min-width:900px){.mt{grid-template-columns:104px 1fr}.mt-nomes{grid-template-columns:repeat(4,1fr)}}
+</style>`);
 const rosto=m=>m.foto&&m.foto.startsWith('data:image/')?`<img class="rosto" src="${m.foto}" alt="">`:`<span class="rosto" aria-hidden="true">${esc((m.nome||'?').charAt(0))}</span>`;
 const quem=id=>id&&id===ler('eu','')?`<mark>${esc(nome(id))}</mark>`:esc(nome(id));
 const papeis=e=>`<dl class="papeis"><div><dt>Ministração</dt><dd>${quem(e.m)}<small>Cobertura: ${quem(e.mc)}</small></dd></div><div><dt>Intercessão</dt><dd>${quem(e.i)}<small>Cobertura: ${quem(e.ic)}</small></dd></div></dl>`;
@@ -294,7 +346,6 @@ function telaInicio(){
   const nivers=D.membros.filter(m=>m.nasc).map(m=>({m,d:proximoNiver(m.nasc)})).sort((a,b)=>a.d<b.d?-1:1);
   const datas=eu?minhasDatas(eu.id,4):[];
   return`<header class="capa larga"><img src="logo.png" alt="Logo do Projeto Isaías 6:8" onerror="this.hidden=true"><div><h1>Projeto Isaías 6:8</h1><p>Eis-me aqui, envia-me a mim.</p></div></header>
-  <div id="passoIcones" class="larga" hidden></div>
   ${instalado()?'':'<button class="bt cheio larga" data-acao="instalar">Instalar no celular ou no PC</button>'}
   ${nivers.filter(x=>x.d===h).map(({m})=>`<section class="papel larga festa">${rosto(m)}<div><h2>Hoje é aniversário de ${esc(m.nome)}</h2><button class="bt cheio" data-acao="arteNiver" data-id="${esc(m.id)}">Enviar arte de aniversário</button></div></section>`).join('')}
   ${e?`<section class="tinta recorte"><h2>${falta===0?'O evangelismo é hoje':falta===1?'O evangelismo é amanhã':'Faltam '+falta+' dias para o evangelismo'}</h2>
@@ -317,24 +368,63 @@ async function montarVersiculo(){
 }
 
 let mesVisto=null;
-const linhaSexta=s=>{const e=escala(s);return`<li class="sexta"><span class="dia">${s.slice(8)}</span><div>${e.cancelado?'<p><b>Não haverá evangelismo nesta sexta.</b></p>':papeis(e)}${e.local?`<p class="local">${esc(e.local)}</p>`:''}${e.troca?'<p class="nota">Escala alterada para esta data.</p>':''}
+function mesAberto(){
+  if(!mesVisto){const c=proximaEscalada(hoje())||hoje();mesVisto={a:Number(c.slice(0,4)),m:Number(c.slice(5,7))-1}}
+  return mesVisto;
+}
+const cabecalhoMes=(a,m)=>`<header class="mes larga"><button class="seta" data-acao="mes" data-n="-1" aria-label="Mês anterior">‹</button><h1>${MESES[m]}<small>${a}</small></h1><button class="seta" data-acao="mes" data-n="1" aria-label="Próximo mês">›</button></header>`;
+const linhaSexta=s=>{const e=escala(s);return`<li class="sexta"><span class="dia">${s.slice(8)}</span><div>${e.cancelado?'<p><b>Não haverá evangelismo nesta sexta.</b></p>':papeis(e)}${e.local?`<p class="local">${esc(e.local)}</p>`:''}
   <div class="botoes"><button class="bt mini" data-acao="arteSexta" data-d="${s}">Enviar</button>${lider()?`<button class="bt mini" data-acao="editarSexta" data-d="${s}">Alterar</button>`:''}</div></div></li>`};
 function telaEscala(){
-  if(!mesVisto){const h=hoje(),c=[...proximosEventos().map(e=>e.data),proximaEscalada(h)].filter(Boolean).sort()[0]||h;mesVisto={a:Number(c.slice(0,4)),m:Number(c.slice(5,7))-1}}
-  const{a,m}=mesVisto,sx=sextasDoMes(a,m).filter(s=>escala(s)),evs=eventosDoMes(a,m),ini=rodizios()[0];
-  const vazio=ini&&a+'-'+dois(m+1)<ini.inicio.slice(0,7)?'A escala começa em '+diaMes(Number(ini.inicio.slice(8)),Number(ini.inicio.slice(5,7))-1)+' de '+ini.inicio.slice(0,4)+'.':'Nenhuma sexta escalada neste mês.';
-  return`<header class="mes larga"><button class="seta" data-acao="mes" data-n="-1" aria-label="Mês anterior">‹</button><h1>${MESES[m]}<small>${a}</small></h1><button class="seta" data-acao="mes" data-n="1" aria-label="Próximo mês">›</button></header>
+  const{a,m}=mesAberto(),sx=sextasDoMes(a,m).filter(s=>escala(s)),evs=eventosDoMes(a,m),ini=rodizios()[0];
+  const vazio=ini&&a+'-'+dois(m+1)<ini.inicio.slice(0,7)?'A escala começa em '+diaMes(Number(ini.inicio.slice(8)),Number(ini.inicio.slice(5,7))-1)+' de '+ini.inicio.slice(0,4)+'.':'Nenhuma sexta montada neste mês.';
+  return cabecalhoMes(a,m)+`<button class="bt larga" data-acao="montar">Montar escala</button>
   <section class="papel larga"><h2>Sextas de evangelismo</h2>${sx.length?`<ol>${sx.map(linhaSexta).join('')}</ol>`:`<p>${vazio}</p>`}
-    <div class="botoes">${sx.length||evs.length?'<button class="bt cheio" data-acao="arteMes">Enviar arte do mês</button><button class="bt" data-acao="textoMes">Enviar o mês em texto</button>':''}${lider()?'<button class="bt" data-acao="rodizio">Mudar o rodízio</button>':''}</div></section>
+    ${sx.length||evs.length?'<div class="botoes"><button class="bt cheio" data-acao="arteMes">Enviar arte do mês</button><button class="bt" data-acao="textoMes">Enviar o mês em texto</button></div>':''}</section>
   <section class="papel larga"><h2>Reuniões e eventos</h2>${evs.length?`<ul class="linhas">${evs.map(linhaEvento).join('')}</ul>`:'<p>Nada marcado neste mês.</p>'}
-    <div class="botoes">${lider()?'<button class="bt cheio" data-acao="editarEvento" data-id="">Incluir reunião ou evento</button>':''}<button class="bt" data-acao="agenda">Enviar agenda completa</button></div></section>`;
+    <div class="botoes"><button class="bt cheio" data-acao="editarEvento" data-id="">Incluir reunião ou evento</button><button class="bt" data-acao="agenda">Enviar agenda completa</button></div></section>`;
+}
+
+/* ----- Montar escala: uma linha por sexta, como na planilha ----- */
+const CELULAS=[['m','Ministrador'],['mc','Cobertura'],['i','Intercessor'],['ic','Cobertura']];
+function opcoesCelula(k,sel){
+  const ministra=k[0]==='m',lista=ultimoRodizio()[ministra?'ministradores':'intercessores'];
+  const op=m=>`<option value="${esc(m.id)}"${m.id===sel?' selected':''}>${esc(m.nome)}</option>`;
+  const grupo=(t,l)=>l.length?`<optgroup label="${t}">${l.map(op).join('')}</optgroup>`:'';
+  return'<option value="">A definir</option>'+(sel&&!membro(sel)?op({id:sel,nome:nome(sel)}):'')
+    +grupo(ministra?'Escala de ministração':'Escala de intercessão',D.membros.filter(m=>lista.includes(m.id)))
+    +grupo('Outros membros',D.membros.filter(m=>!lista.includes(m.id)));
+}
+function alertaLinha(s){
+  const e=escala(s)||VAZIA,v=PAPEIS.map(k=>e[k]).filter(Boolean),rep=v.find((x,i)=>v.indexOf(x)!==i);
+  return rep?nome(rep)+' aparece mais de uma vez nesta sexta.':'';
+}
+function linhaMontar(s){
+  const e=escala(s)||VAZIA,junto=D.eventos.filter(x=>x.data===s).map(x=>x.titulo).join(', ');
+  return`<li class="mt" data-linha="${s}"><b class="mt-dia">${dm(s)}</b><div>
+    <div class="mt-nomes">${CELULAS.map(([k,t])=>`<label><span>${t}</span><select data-muda="celula" data-d="${s}" data-k="${k}" aria-label="${t}${k==='mc'?' do ministrador':k==='ic'?' do intercessor':''}, ${dm(s)}">${opcoesCelula(k,e[k])}</select></label>`).join('')}</div>
+    <p class="mt-alerta">${esc(alertaLinha(s))}</p>
+    ${e.cancelado?'<p class="nota">Marcada como sexta sem evangelismo.</p>':''}${e.local?`<p class="nota">Local: ${esc(e.local)}</p>`:''}${junto?`<p class="nota">Também nesta data: ${esc(junto)}.</p>`:''}
+    <button class="bt mini" data-acao="editarSexta" data-d="${s}" data-so="1">Local ou cancelamento</button></div></li>`;
+}
+function telaMontar(){
+  if(!lider())return'<section class="papel larga"><h2>Montar escala</h2><p>Esta parte é da liderança.</p><div class="botoes"><button class="bt cheio" data-acao="montar">Liberar edição neste aparelho</button><a class="bt" href="#escala">Voltar</a></div></section>';
+  const{a,m}=mesAberto();
+  return cabecalhoMes(a,m)+`<section class="papel larga"><h2>Montar escala</h2>
+    <p>Escolha os nomes de cada sexta. O que você escolhe fica salvo na hora, neste aparelho.</p>
+    <ol class="mt-lista">${sextasDoMes(a,m).map(linhaMontar).join('')}</ol>
+    <div class="botoes"><button class="bt" data-acao="limparMes">Limpar o mês</button><button class="bt" data-acao="completarMes">Completar os vazios</button><button class="bt" data-acao="rodizio">Ordem do rodízio</button></div>
+    <label class="marcar" style="margin-top:20px"><input type="checkbox" data-muda="automatico"${automatico()?' checked':''}>Preencher sozinho as sextas que eu ainda não montei</label>
+    <p class="nota">Usa a ordem do rodízio. Se você desmarcar, elas aparecem como “a definir”.</p></section>
+  <section class="tinta larga"><h2>Terminou de montar?</h2><p>Publique para a equipe ver no app e envie a arte do mês no grupo.</p>
+    <div class="botoes"><button class="bt cheio" data-acao="publicar">Publicar para a equipe</button><button class="bt" data-acao="arteMes">Enviar arte do mês</button><a class="bt" href="#escala">Ver como ficou</a></div></section>`;
 }
 
 function telaEquipe(){
   const u=ultimoRodizio();
   return`<header class="larga"><h1>Equipe</h1></header>
   <ul class="equipe larga">${D.membros.map(m=>`<li><button class="membro${u.ministradores.includes(m.id)?'':' fora'}" data-acao="membro" data-id="${esc(m.id)}">${rosto(m)}<b>${esc(m.nome)}</b><small>${m.nasc?diaNiver(m.nasc):'Sem data'}</small></button></li>`).join('')}</ul>
-  <section class="papel larga"><p>Nome em vermelho: não está na escala de ministração no momento.</p>${lider()?'<div class="botoes"><button class="bt cheio" data-acao="editarMembro" data-id="">Incluir membro</button></div>':''}</section>
+  <section class="papel larga"><p>Toque em uma pessoa para ver as datas dela. Nome em vermelho: não está na escala de ministração no momento.</p><div class="botoes"><button class="bt cheio" data-acao="editarMembro" data-id="">Incluir membro</button></div></section>
   <section class="papel larga"><h2>Liderança</h2><ul class="linhas">${D.lideranca.map(l=>`<li><div class="corpo"><b>${esc(l.frente)}</b></div><span>${l.id?esc(nome(l.id)):'Vago'}</span></li>`).join('')}</ul>${lider()?'<div class="botoes"><button class="bt" data-acao="lideranca">Editar liderança</button></div>':''}</section>`;
 }
 
@@ -344,25 +434,33 @@ function telaMais(){
   <section class="papel"><h2>Fale com o projeto</h2><ul class="linhas">${contato('WhatsApp',TELEFONE,'https://wa.me/'+ZAP)}${contato('Instagram','@isaias6_8','https://www.instagram.com/isaias6_8')}${contato('YouTube','Projeto Isaías 6:8','https://www.youtube.com/@projetoisaias6.8')}</ul>
     <div class="botoes"><button class="bt cheio" data-acao="oracao">Enviar pedido de oração</button></div></section>
   <section class="tinta"><h2>Ofertas por Pix</h2><p class="chave">${TELEFONE}</p><p>Chave do tipo celular. Confira o nome de quem recebe antes de confirmar no seu banco.</p><div class="botoes"><button class="bt cheio" data-acao="pix">Copiar chave Pix</button></div></section>
-  <section class="papel"><h2>Este app</h2><div class="botoes"><button class="bt" data-acao="instalar">Instalar</button><button class="bt" data-acao="convidar">Enviar o app para alguém</button><button class="bt" data-acao="versoes">Baixar Bíblias</button></div></section>
-  <section class="papel"><h2>Área da liderança</h2><label class="marcar"><input type="checkbox" data-muda="lider"${lider()?' checked':''}>Modo liderança</label>
-    <p class="nota">Libera a edição neste aparelho. A equipe só recebe depois que você publica com a chave do GitHub.</p>
-    ${lider()?`<div class="botoes"><button class="bt cheio" data-acao="publicar">Publicar para a equipe</button><button class="bt" data-acao="editarMembro" data-id="">Incluir membro</button><button class="bt" data-acao="editarEvento" data-id="">Incluir evento</button><button class="bt" data-acao="rodizio">Mudar o rodízio</button><button class="bt" data-acao="lideranca">Editar liderança</button><button class="bt" data-acao="mensagem">Mensagem de aniversário</button><button class="bt" data-acao="abrirPublicacao">Chave do GitHub</button><button class="bt" data-acao="icones">Criar ícones</button><button class="bt" data-acao="baixarDados">Baixar cópia dos dados</button><label class="bt">Restaurar cópia<input class="vh" type="file" accept=".json,application/json" data-muda="restaurar"></label></div>`:''}</section>
+  <section class="papel"><h2>Área da liderança</h2>${lider()?`<p>A edição está liberada neste aparelho. A equipe só recebe depois que você publica.</p>
+    <div class="botoes"><button class="bt cheio" data-acao="montar">Montar escala</button><button class="bt cheio" data-acao="publicar">Publicar para a equipe</button></div>
+    <div class="botoes"><button class="bt" data-acao="editarMembro" data-id="">Incluir membro</button><button class="bt" data-acao="editarEvento" data-id="">Incluir evento</button><button class="bt" data-acao="rodizio">Ordem do rodízio</button><button class="bt" data-acao="lideranca">Editar liderança</button><button class="bt" data-acao="mensagem">Mensagem de aniversário</button><button class="bt" data-acao="abrirPublicacao">Chave do GitHub</button><button class="bt" data-acao="baixarDados">Baixar cópia dos dados</button><label class="bt">Restaurar cópia<input class="vh" type="file" accept=".json,application/json" data-muda="restaurar"></label><button class="bt" data-acao="sairLider">Sair da área da liderança</button></div>`
+    :'<p>Para montar a escala, incluir membros com foto, marcar eventos e publicar para a equipe.</p><div class="botoes"><button class="bt cheio" data-acao="ligarLider">Liberar edição neste aparelho</button></div>'}</section>
+  <section class="papel"><h2>Este app</h2><div class="botoes"><button class="bt" data-acao="instalar">Instalar</button><button class="bt" data-acao="convidar">Enviar o app para alguém</button><button class="bt" data-acao="versoes">Baixar Bíblias</button></div><p class="nota">Versão ${APP_VERSAO} do app.</p></section>
   <section class="papel larga"><h2>Créditos das Bíblias</h2><p>Biblica® Open Nova Bíblia Viva™, © 2007, 2010 Biblica, Inc., original em biblica.com e open.bible, licença <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt_BR" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Bíblia Livre (BLIVRE), © 2018 Diego Santos, Mario Sérgio e Marco Teles, licença <a href="https://creativecommons.org/licenses/by/4.0/deed.pt_BR" target="_blank" rel="noopener">CC BY 4.0</a>. Bíblia Livre para Todos, © 2022 Free Bible Ministry, Inc., e Tradução para Tradutores, licença CC BY-SA 4.0. Bíblia Portuguesa Mundial, domínio público. Textos entregues pela <a href="https://bible.helloao.org" target="_blank" rel="noopener">Free Use Bible API</a>.</p></section>`;
 }
 
-const TELAS={inicio:telaInicio,escala:telaEscala,biblia:telaBiblia,equipe:telaEquipe,mais:telaMais};
+const TELAS={inicio:telaInicio,escala:telaEscala,montar:telaMontar,biblia:telaBiblia,equipe:telaEquipe,mais:telaMais};
 const rota=()=>{const r=location.hash.slice(1);return TELAS[r]?r:'inicio'};
 function desenhar(){
-  const r=rota();
-  const faixa=rascunho?'<section class="papel larga"><p><b>Há mudanças que só este aparelho está vendo.</b></p><div class="botoes"><button class="bt cheio" data-acao="publicar">Publicar para a equipe</button><button class="bt" data-acao="descartar">Descartar mudanças</button></div></section>':'';
+  const r=rota(),aba=r==='montar'?'escala':r;
+  const faixa=rascunho&&r!=='montar'?'<section class="papel larga"><p><b>Há mudanças que só este aparelho está vendo.</b></p><div class="botoes"><button class="bt cheio" data-acao="publicar">Publicar para a equipe</button><button class="bt" data-acao="descartar">Descartar mudanças</button></div></section>':'';
   $('#tela').innerHTML=faixa+TELAS[r]();
-  document.querySelectorAll('#nav a').forEach(a=>{if(a.hash==='#'+r)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  if(r==='inicio'){montarVersiculo().catch(e=>console.error(e));verIcones()}
+  document.querySelectorAll('#nav a').forEach(a=>{if(a.hash==='#'+aba)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(r==='inicio')montarVersiculo().catch(e=>console.error(e));
   if(r==='biblia')montarCapitulo();
 }
 
 /* ===== 9. JANELAS DE EDIÇÃO ===== */
+/* na primeira edição, o app pergunta e libera este aparelho */
+const liberar=()=>{
+  if(lider())return true;
+  if(!confirm('Esta parte é da liderança. Liberar a edição neste aparelho?'))return false;
+  gravar('lider',true);desenhar();
+  return true;
+};
 let fotoEdit='',rod=null;
 function abrirMembro(id){
   const m=membro(id)||{id:'',nome:'',nasc:'',foto:'',obs:''},u=ultimoRodizio(),[mm='',dd='']=(m.nasc||'').split('-');
@@ -397,34 +495,50 @@ function abrirEvento(id){
   <label class="campo">Recado<textarea name="obs" rows="3">${esc(e.obs)}</textarea></label>
   <div class="botoes"><button class="bt cheio">Salvar evento</button>${e.id?`<button type="button" class="bt" data-acao="excluirEvento" data-id="${esc(e.id)}">Excluir evento</button>`:''}</div></form>`);
 }
-function abrirSexta(s){
-  const e=escala(s),campo=(r,k)=>`<label class="campo">${r}<select name="${k}">${opMembros(e[k],'A definir')}</select></label>`;
-  modal('Alterar '+dm(s),`<form data-form="sexta"><input type="hidden" name="s" value="${s}">
-  <div class="dupla">${campo('Ministração','m')}${campo('Cobertura','mc')}${campo('Intercessão','i')}${campo('Cobertura','ic')}</div>
+function abrirSexta(s,soLocal){
+  const e=escala(s)||VAZIA;
+  const nomes=soLocal?PAPEIS.map(k=>`<input type="hidden" name="${k}" value="${esc(e[k])}">`).join('')
+    :`<div class="dupla">${CELULAS.map(([k,t])=>`<label class="campo">${t}<select name="${k}">${opcoesCelula(k,e[k])}</select></label>`).join('')}</div>`;
+  modal('Sexta, '+dm(s),`<form data-form="sexta"><input type="hidden" name="s" value="${s}">${nomes}
   <label class="campo">Local e horário<input name="local" value="${esc(e.local||'')}"></label>
   <label class="marcar"><input type="checkbox" name="cancelado"${e.cancelado?' checked':''}>Não haverá evangelismo nesta sexta</label>
-  <div class="botoes"><button class="bt cheio">Salvar esta sexta</button>${D.trocas[s]?`<button type="button" class="bt" data-acao="voltarRodizio" data-d="${s}">Voltar ao rodízio</button>`:''}</div></form>`);
+  <div class="botoes"><button class="bt cheio">Salvar esta sexta</button>${D.trocas[s]&&sugestao(s)&&automatico()?`<button type="button" class="bt" data-acao="voltarRodizio" data-d="${s}">Voltar ao rodízio</button>`:''}</div></form>`);
 }
 function pintarRodizio(){
   const lista=(t,k)=>`<h3>${t}</h3><ol class="linhas">${rod[k].map((id,i)=>`<li><div class="corpo"><b>${i+1}. ${esc(nome(id))}</b></div>${i?`<button class="bt mini" data-acao="rodSubir" data-k="${k}" data-i="${i}" aria-label="Subir ${esc(nome(id))}">Subir</button>`:''}<button class="bt mini" data-acao="rodTirar" data-k="${k}" data-i="${i}" aria-label="Tirar ${esc(nome(id))}">Tirar</button></li>`).join('')}</ol>
   <select class="entrada" data-muda="rodPor" data-k="${k}" aria-label="Incluir em ${t}"><option value="">Incluir alguém</option>${D.membros.filter(m=>!rod[k].includes(m.id)).map(m=>`<option value="${esc(m.id)}">${esc(m.nome)}</option>`).join('')}</select>`;
-  modal('Rodízio',`<p>O primeiro da lista começa na data escolhida. A cobertura é sempre a pessoa seguinte.</p>
-  <label class="campo" style="margin-top:16px">Vale a partir da sexta<input type="date" data-muda="rodDesde" value="${rod.desde}"></label>
+  modal('Ordem do rodízio',`<p>O rodízio preenche as sextas que você não montou. As que você já montou não mudam.</p>
+  <label class="campo" style="margin-top:16px">O primeiro da lista começa na sexta<input type="date" data-muda="rodDesde" value="${rod.desde}"></label>
   ${lista('Ministração','ministradores')}${lista('Intercessão','intercessores')}
-  <div class="botoes"><button class="bt cheio" data-acao="rodSalvar">Salvar rodízio</button></div>`);
+  <div class="botoes"><button class="bt cheio" data-acao="rodSalvar">Salvar ordem</button></div>`);
 }
 
 /* ===== 10. AÇÕES DOS BOTÕES ===== */
 const acoes={
-  fechar,publicar,abrirPublicacao,instalar,icones,enviarArte,procurarVersoes,
+  fechar,publicar,abrirPublicacao,instalar,enviarArte,procurarVersoes,
   descartar(){if(confirm('Descartar as mudanças que ainda não foram publicadas?')){rascunho=null;gravar('rascunho',null);D=publicado;desenhar()}},
+  ligarLider(){gravar('lider',true);desenhar()},
+  sairLider(){gravar('lider',null);desenhar()},
   trocarEu(){gravar('eu',null);desenhar()},
-  mes(el){const d=new Date(mesVisto.a,mesVisto.m+Number(el.dataset.n),1,12);mesVisto={a:d.getFullYear(),m:d.getMonth()};desenhar()},
+  mes(el){const{a,m}=mesAberto(),d=new Date(a,m+Number(el.dataset.n),1,12);mesVisto={a:d.getFullYear(),m:d.getMonth()};desenhar()},
+
+  montar(){if(!liberar())return;if(rota()==='montar')desenhar();else location.hash='montar'},
+  limparMes(){
+    const{a,m}=mesAberto();
+    if(confirm('Apagar todos os nomes de '+MESES[m]+' de '+a+'?'))salvarLinhas(Object.fromEntries(sextasDoMes(a,m).map(s=>[s,VAZIA])));
+  },
+  completarMes(){
+    const{a,m}=mesAberto(),linhas={};
+    for(const s of sextasDoMes(a,m)){const e=escala(s)||VAZIA;if(sugestao(s)&&!e.cancelado)linhas[s]=completar(s,e)}
+    if(!Object.keys(linhas).length)return aviso('O rodízio ainda não começou neste mês. Escolha os nomes à mão.');
+    salvarLinhas(linhas);aviso('Espaços vazios completados.');
+  },
+
   arteDia(){if(versoDia)return abrirVerso(versoDia)},
   textoDia(){if(versoDia)abrirZap(textoVerso(versoDia))},
   arteSexta(el){const s=el.dataset.d;return abrirEstudio({titulo:'Sexta, '+dm(s),arquivo:'evangelismo-'+s,texto:textoSexta(s),pintar:(cv,n)=>arteSexta(cv,s,n)})},
-  arteMes(){const{a,m}=mesVisto;return abrirEstudio({titulo:maiuscula(MESES[m])+' de '+a,arquivo:'escala-'+a+'-'+dois(m+1),texto:textoMes(a,m),altura:alturaMes(a,m),pintar:(cv,n)=>arteMes(cv,a,m,n)})},
-  textoMes(){abrirZap(textoMes(mesVisto.a,mesVisto.m))},
+  arteMes(){const{a,m}=mesAberto();return abrirEstudio({titulo:maiuscula(MESES[m])+' de '+a,arquivo:'escala-'+a+'-'+dois(m+1),texto:textoMes(a,m),altura:alturaMes(a,m),pintar:(cv,n)=>arteMes(cv,a,m,n)})},
+  textoMes(){const{a,m}=mesAberto();abrirZap(textoMes(a,m))},
   agenda(){const l=proximosEventos();if(!l.length)return aviso('Não há eventos marcados daqui para a frente.');abrirZap('*Agenda do Projeto Isaías 6:8*\n\n'+l.map(textoEvento).join('\n\n'))},
   arteNiver(el){const m=membro(el.dataset.id);return abrirEstudio({titulo:'Aniversário de '+m.nome,arquivo:'aniversario-'+m.id,texto:(D.msgNiver||DADOS_INICIAIS.msgNiver).replace(/\{nome\}/g,m.nome),pintar:(cv,n)=>arteNiver(cv,m,n)})},
   enviarTexto(){abrirZap($('#msgArte').value)},
@@ -459,9 +573,9 @@ const acoes={
     const m=membro(el.dataset.id),ds=minhasDatas(m.id,4),ag=m.nasc?linkAgenda({titulo:'Aniversário de '+m.nome,data:proximoNiver(m.nasc),anual:true}):'';
     modal(m.nome,`<div class="ficha">${rosto(m)}<div><p><b>Aniversário</b></p><p>${m.nasc?diaNiver(m.nasc):'Não informado'}</p>${m.obs?`<p class="nota">${esc(m.obs)}</p>`:''}</div></div>
     ${ds.length?`<h3>Próximas datas</h3><ul class="linhas">${ds.map(x=>`<li><div class="corpo"><b>${maiuscula(porExtenso(x.s))}</b><small>${x.papel}</small></div></li>`).join('')}</ul>`:''}
-    <div class="botoes"><button class="bt cheio" data-acao="arteNiver" data-id="${esc(m.id)}">Arte de aniversário</button>${ag?`<a class="bt" target="_blank" rel="noopener" href="${esc(ag)}">Lembrar todo ano</a>`:''}${lider()?`<button class="bt" data-acao="editarMembro" data-id="${esc(m.id)}">Editar</button>`:''}</div>`);
+    <div class="botoes"><button class="bt cheio" data-acao="arteNiver" data-id="${esc(m.id)}">Arte de aniversário</button>${ag?`<a class="bt" target="_blank" rel="noopener" href="${esc(ag)}">Lembrar todo ano</a>`:''}<button class="bt" data-acao="editarMembro" data-id="${esc(m.id)}">Editar ou pôr foto</button></div>`);
   },
-  editarMembro(el){abrirMembro(el.dataset.id)},
+  editarMembro(el){if(liberar())abrirMembro(el.dataset.id)},
   removerFoto(){fotoEdit='';$('#fotoPrevia').innerHTML=rosto({nome:'?'})},
   excluirMembro(el){
     const id=el.dataset.id;if(!confirm('Excluir '+nome(id)+' da equipe?'))return;
@@ -476,15 +590,15 @@ const acoes={
     fechar();
   },
 
-  editarSexta(el){abrirSexta(el.dataset.d)},
+  editarSexta(el){abrirSexta(el.dataset.d,!!el.dataset.so)},
   voltarRodizio(el){mudar(d=>{delete d.trocas[el.dataset.d]});fechar()},
   enviarEvento(el){abrirZap(textoEvento(D.eventos.find(x=>x.id===el.dataset.id)))},
-  editarEvento(el){abrirEvento(el.dataset.id)},
+  editarEvento(el){if(liberar())abrirEvento(el.dataset.id)},
   excluirEvento(el){if(confirm('Excluir este evento?')){mudar(d=>{d.eventos=d.eventos.filter(x=>x.id!==el.dataset.id)});fechar()}},
   rodizio(){const s=desdePadrao();rod={...listasEm(s),desde:s};pintarRodizio()},
   rodSubir(el){const l=rod[el.dataset.k],i=Number(el.dataset.i);[l[i-1],l[i]]=[l[i],l[i-1]];pintarRodizio()},
   rodTirar(el){rod[el.dataset.k].splice(Number(el.dataset.i),1);pintarRodizio()},
-  rodSalvar(){const s=proximaSexta(rod.desde||desdePadrao());mudar(d=>gravarRodizio(d,s,rod.ministradores,rod.intercessores));fechar();aviso('Rodízio gravado a partir de '+dm(s)+'.')},
+  rodSalvar(){const s=proximaSexta(rod.desde||desdePadrao());mudar(d=>gravarRodizio(d,s,rod.ministradores,rod.intercessores));fechar();aviso('Ordem do rodízio gravada a partir de '+dm(s)+'.')},
   lideranca(){modal('Liderança',`<form data-form="lideranca">${[...D.lideranca,{frente:'',id:''}].map(l=>`<div class="dupla"><label class="campo">Frente<input name="frente" value="${esc(l.frente)}"></label><label class="campo">Responsável<select name="quem">${opMembros(l.id,'Vago')}</select></label></div>`).join('')}<p class="nota">Para tirar uma frente, apague o nome dela. A última linha inclui outra.</p><div class="botoes"><button class="bt cheio">Salvar liderança</button></div></form>`)},
   mensagem(){modal('Mensagem de aniversário',`<form data-form="mensagem"><label class="campo">Texto<textarea name="msg" rows="10">${esc(D.msgNiver||DADOS_INICIAIS.msgNiver)}</textarea></label><p class="nota">Onde estiver {nome}, o app coloca o nome do aniversariante.</p><div class="botoes"><button class="bt cheio">Salvar mensagem</button></div></form>`)},
 
@@ -503,7 +617,18 @@ const mudas={
   versao(el){gravar('versao',el.value);desenhar()},
   livro(el){irPara({l:el.value,c:1})},
   capitulo(el){irPara({l:leitura.l,c:Number(el.value)})},
-  lider(el){gravar('lider',el.checked||null);desenhar()},
+  /* mudou um nome na tela Montar escala: grava a linha inteira daquela sexta */
+  celula(el){
+    const s=el.dataset.d;
+    salvarLinhas({[s]:{...VAZIA,...escala(s),[el.dataset.k]:el.value}},false);
+    $('[data-linha="'+s+'"] .mt-alerta').textContent=alertaLinha(s);
+  },
+  automatico(el){
+    const liga=el.checked,fixas={},r=rodizios()[0];
+    /* ao desligar, as sextas que já passaram continuam com os nomes que a equipe viu */
+    if(!liga&&r)for(let s=r.inicio;s<=hoje();s=somaDias(s,7))fixas[s]={...sugestao(s),...D.trocas[s]};
+    mudar(d=>{d.automatico=liga;Object.assign(d.trocas,fixas)});
+  },
   async foto(el){if(!el.files[0])return;fotoEdit=await reduzirFoto(el.files[0]);$('#fotoPrevia').innerHTML=rosto({nome:'?',foto:fotoEdit})},
   rodDesde(el){rod.desde=el.value},
   rodPor(el){if(el.value){rod[el.dataset.k].push(el.value);pintarRodizio()}},
@@ -541,11 +666,12 @@ const formularios={
     fechar();aviso('Evento gravado.');
   },
   sexta(f){
-    const s=f.get('s'),b=escalaBase(s)||{},t={};
-    for(const k of PAPEIS)if(f.get(k)!==(b[k]||''))t[k]=f.get(k);
-    if(f.get('local').trim())t.local=f.get('local').trim();
+    const s=f.get('s'),local=f.get('local').trim(),t={};
+    for(const k of PAPEIS)t[k]=f.get(k)||'';
+    if(local)t.local=local;
     if(f.has('cancelado'))t.cancelado=true;
-    mudar(d=>{if(Object.keys(t).length)d.trocas[s]=t;else delete d.trocas[s]});
+    const vazia=!rodizioEm(s)&&!t.local&&!t.cancelado&&PAPEIS.every(k=>!t[k]);
+    mudar(d=>{if(vazia)delete d.trocas[s];else d.trocas[s]=t});
     fechar();aviso('Sexta '+dm(s)+' gravada.');
   },
   lideranca(f){const q=f.getAll('quem');mudar(d=>{d.lideranca=f.getAll('frente').map((x,i)=>({frente:x.trim(),id:q[i]})).filter(x=>x.frente)});fechar()},
@@ -592,5 +718,6 @@ leitura=ler('leitura',{l:'JHN',c:1,v:0});
 if(!LIVRO[leitura.l])leitura={l:'JHN',c:1,v:0};
 desenhar();
 sincronizar();
+ajustarIcone().catch(()=>{});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 setTimeout(()=>garantirOffline().catch(()=>{}),4000);
