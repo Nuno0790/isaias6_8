@@ -90,7 +90,7 @@ const proximoNiver=n=>{const h=hoje(),a=Number(h.slice(0,4)),d=iso(data(a+'-'+n)
 let publicado=ler('publicado',null),rascunho=ler('rascunho',null);
 if(!publicado||publicado.atualizadoEm<DADOS_INICIAIS.atualizadoEm)publicado=DADOS_INICIAIS;
 let D=rascunho||publicado;
-const lider=()=>ler('lider',false);
+const lider=()=>!!GH.cfg().token;
 const membro=id=>D.membros.find(m=>m.id===id);
 const nome=id=>{const m=membro(id);return m?m.nome:(id&&(D.antigos||{})[id])||'a definir'};
 const rodizios=(d=D)=>[...d.rodizios].sort((a,b)=>a.inicio<b.inicio?-1:1);
