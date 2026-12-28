@@ -155,11 +155,26 @@ dialog::backdrop{background:rgba(0,0,0,.8)}
   .selecao{left:210px;bottom:0}
   #aviso{bottom:20px}
 }
+
+/* devocionais em vídeo: aparece só na primeira aba do menu */
+#devocionais{max-width:640px;margin:-16px auto 0;padding:0 14px 30px}
+#devocionais iframe{display:block;width:100%;aspect-ratio:16/9;border:0;background:#000}
+body:has(#nav a[aria-current]:not(:first-of-type)) #devocionais{display:none}
+@media(min-width:900px){
+  #devocionais{max-width:1080px;margin-top:-14px;padding:0 28px 28px}
+}
 </style>
 </head>
 <body>
 <nav id="nav" aria-label="Menu principal"></nav>
 <main id="tela"></main>
+<section id="devocionais" aria-labelledby="devTitulo" hidden>
+  <div class="papel">
+    <h2 id="devTitulo">Devocionais em vídeo</h2>
+    <iframe id="devPlayer" title="Devocionais em vídeo" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+    <div class="botoes"><a class="bt cheio" id="devTodos" target="_blank" rel="noopener">Ver todos os vídeos</a></div>
+  </div>
+</section>
 <dialog id="dlg" aria-labelledby="dlgTitulo">
   <div class="dlg-topo"><h2 id="dlgTitulo"></h2><button class="x" data-acao="fechar" aria-label="Fechar">×</button></div>
   <div id="dlgCorpo"></div>
@@ -167,5 +182,17 @@ dialog::backdrop{background:rgba(0,0,0,.8)}
 <script src="artes.js"></script>
 <script src="biblia.js"></script>
 <script src="app.js"></script>
+<script>
+(() => {
+  // COLE O LINK DA SUA PLAYLIST ENTRE AS ASPAS DA LINHA DE BAIXO:
+  const link = "COLE_AQUI_O_LINK_DA_PLAYLIST";
+
+  const lista = (link.match(/[?&]list=([\w-]+)/) || [])[1];
+  if (!lista) return; // sem link, o cartão não aparece
+  document.getElementById("devPlayer").src = "https://www.youtube.com/embed/videoseries?list=" + lista;
+  document.getElementById("devTodos").href = "https://www.youtube.com/playlist?list=" + lista;
+  document.getElementById("devocionais").hidden = false;
+})();
+</script>
 </body>
 </html>
