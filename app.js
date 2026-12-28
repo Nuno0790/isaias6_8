@@ -249,6 +249,14 @@ async function publicar(){
   if(!GH.cfg().token)return abrirPublicacao();
   aviso('Publicando…');
   const r=await GH.pedir('dados.json','application/vnd.github.raw+json');
+    if(r.ok&&!rascunho){
+    const atual=await r.json().catch(()=>null);
+    if(atual&&atual.atualizadoEm>=publicado.atualizadoEm){
+      publicado=atual;D=atual;gravar('publicado',atual);
+      fechar();desenhar();
+      return aviso('Nada novo para enviar. Este aparelho já está com a versão mais recente.');
+    }
+  }
   if(r.ok&&rascunho){
     const la=await r.json().catch(()=>null);
     if(la&&la.atualizadoEm>rascunho.baseEm&&!confirm('Outra pessoa publicou depois que você começou a editar. Publicar mesmo assim e substituir as mudanças dela?'))return;
