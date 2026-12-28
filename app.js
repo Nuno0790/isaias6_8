@@ -179,7 +179,9 @@ function linkAgenda({titulo,data:dt,hora,local,obs,anual}){
 /* ===== 6. SALVAR, SINCRONIZAR E PUBLICAR ===== */
 function mudar(f){
   if(!rascunho){rascunho=clone(publicado);rascunho.baseEm=publicado.atualizadoEm}
-  f(rascunho);D=rascunho;gravar('rascunho',rascunho);desenhar();
+  f(rascunho);
+  rascunho.atualizadoEm=new Date().toISOString();
+  D=rascunho;gravar('rascunho',rascunho);desenhar();
 }
 const emBase64=t=>{const b=new TextEncoder().encode(t);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)};
 function fecharRascunho(){const n=clone(rascunho||publicado);delete n.baseEm;n.atualizadoEm=new Date().toISOString();return n}
@@ -482,7 +484,7 @@ const acoes={
   rodizio(){const s=desdePadrao();rod={...listasEm(s),desde:s};pintarRodizio()},
   rodSubir(el){const l=rod[el.dataset.k],i=Number(el.dataset.i);[l[i-1],l[i]]=[l[i],l[i-1]];pintarRodizio()},
   rodTirar(el){rod[el.dataset.k].splice(Number(el.dataset.i),1);pintarRodizio()},
-  rodSalvar(){const s=proximaSexta(rod.desde||desdePadrao());mudar(d=>gravarRodizio(d,s,rod.ministradores,rod.intercessores));fechar();aviso('Rodízio salvo a partir de '+dm(s)+'.')},
+  rodSalvar(){const s=proximaSexta(rod.desde||desdePadrao());mudar(d=>gravarRodizio(d,s,rod.ministradores,rod.intercessores));fechar();aviso('Rodízio gravado a partir de '+dm(s)+'.')},
   lideranca(){modal('Liderança',`<form data-form="lideranca">${[...D.lideranca,{frente:'',id:''}].map(l=>`<div class="dupla"><label class="campo">Frente<input name="frente" value="${esc(l.frente)}"></label><label class="campo">Responsável<select name="quem">${opMembros(l.id,'Vago')}</select></label></div>`).join('')}<p class="nota">Para tirar uma frente, apague o nome dela. A última linha inclui outra.</p><div class="botoes"><button class="bt cheio">Salvar liderança</button></div></form>`)},
   mensagem(){modal('Mensagem de aniversário',`<form data-form="mensagem"><label class="campo">Texto<textarea name="msg" rows="10">${esc(D.msgNiver||DADOS_INICIAIS.msgNiver)}</textarea></label><p class="nota">Onde estiver {nome}, o app coloca o nome do aniversariante.</p><div class="botoes"><button class="bt cheio">Salvar mensagem</button></div></form>`)},
 
@@ -531,12 +533,12 @@ const formularios={
         gravarRodizio(d,s,nova('ministradores'),nova('intercessores'));
       }
     });
-    fechar();aviso(nm+' está salvo.');
+    fechar();aviso('Cadastro de '+nm+' gravado.');
   },
   evento(f){
     const e={id:f.get('id')||'e'+Date.now(),titulo:f.get('titulo').trim(),data:f.get('data'),hora:f.get('hora'),local:f.get('local').trim(),obs:f.get('obs').trim()};
     mudar(d=>{d.eventos=d.eventos.filter(x=>x.id!==e.id);d.eventos.push(e)});
-    fechar();aviso('Evento salvo.');
+    fechar();aviso('Evento gravado.');
   },
   sexta(f){
     const s=f.get('s'),b=escalaBase(s)||{},t={};
@@ -544,7 +546,7 @@ const formularios={
     if(f.get('local').trim())t.local=f.get('local').trim();
     if(f.has('cancelado'))t.cancelado=true;
     mudar(d=>{if(Object.keys(t).length)d.trocas[s]=t;else delete d.trocas[s]});
-    fechar();aviso('Sexta '+dm(s)+' salva.');
+    fechar();aviso('Sexta '+dm(s)+' gravada.');
   },
   lideranca(f){const q=f.getAll('quem');mudar(d=>{d.lideranca=f.getAll('frente').map((x,i)=>({frente:x.trim(),id:q[i]})).filter(x=>x.frente)});fechar()},
   mensagem(f){mudar(d=>{d.msgNiver=f.get('msg')});fechar()},
@@ -557,7 +559,8 @@ const formularios={
   }
 };
 
-const rodar=(f,...a)=>{if(f)(async()=>f(...a))().catch(e=>{console.error(e);aviso(e.message||'Algo deu errado.')})};
+const explicar=e=>/fetch|network|load failed/i.test(e.message||'')?'Sem conexão com a internet. Tente de novo quando ela voltar.':e.message||'Algo deu errado.';
+const rodar=(f,...a)=>{if(f)(async()=>f(...a))().catch(e=>{console.error(e);aviso(explicar(e))})};
 document.addEventListener('click',e=>{const el=e.target.closest('[data-acao]');if(el)rodar(acoes[el.dataset.acao],el)});
 document.addEventListener('change',e=>{const el=e.target.closest('[data-muda]');if(el)rodar(mudas[el.dataset.muda],el)});
 document.addEventListener('submit',e=>{const f=e.target.closest('[data-form]');if(f){e.preventDefault();rodar(formularios[f.dataset.form],new FormData(f))}});
@@ -567,8 +570,8 @@ document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.tar
 const DESENHOS={
   inicio:'<path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/>',
   escala:'<path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"/>',
-  biblia:'<path d="M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/>',
-  equipe:'<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3.200 2.600 3.500 5.500"/>',
+  biblia:'<path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/>',
+  equipe:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .8 3.2 2.6 3.5 5.5"/>',
   mais:'<path d="M4 7h16M4 12h16M4 17h16"/>'
 };
 $('#nav').innerHTML='<img src="logo.png" alt="" onerror="this.hidden=true">'+[['inicio','Início'],['escala','Escala'],['biblia','Bíblia'],['equipe','Equipe'],['mais','Mais']].map(([r,t])=>`<a href="#${r}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${DESENHOS[r]}</svg>${t}</a>`).join('');
