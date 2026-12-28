@@ -562,8 +562,11 @@ function pintarRodizio(){
 const acoes={
   fechar,publicar,abrirPublicacao,instalar,abrirIcones,enviarArte,procurarVersoes,
   descartar(){if(confirm('Descartar as mudanças que ainda não foram publicadas?')){rascunho=null;gravar('rascunho',null);D=publicado;desenhar()}},
-  ligarLider(){gravar('lider',true);desenhar()},
-  sairLider(){gravar('lider',null);desenhar()},
+    ligarLider(){abrirPublicacao()},
+  sairLider(){
+    if(rascunho)return aviso('Publique ou descarte as mudanças antes de sair.');
+    if(confirm('Sair da área da liderança? A chave será apagada deste aparelho.')){gravar('github',null);desenhar()}
+  },
   trocarEu(){gravar('eu',null);desenhar()},
   mes(el){const{a,m}=mesAberto(),d=new Date(a,m+Number(el.dataset.n),1,12);mesVisto={a:d.getFullYear(),m:d.getMonth()};desenhar()},
 
