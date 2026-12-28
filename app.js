@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSAO='2';
+const APP_VERSAO='3';
 
 /* ===== 1. DADOS DA PLANILHA "ESCALA ISAÍAS 6" =====
    Depois da primeira publicação pelo app, passa a valer o arquivo dados.json. */
@@ -254,17 +254,22 @@ async function publicar(){
     if(la&&la.atualizadoEm>rascunho.baseEm&&!confirm('Outra pessoa publicou depois que você começou a editar. Publicar mesmo assim e substituir as mudanças dela?'))return;
   }
   const n=fecharRascunho();
+  /* na primeira publicação, o ícone com o logo original vai junto */
+  if(n.icones!=='logo'){
+    aviso('Gravando o ícone com o logo…');
+    try{await enviarIcones();n.icones='logo';gravar('iconesOk',true)}catch(e){console.error(e)}
+    aviso('Publicando…');
+  }
   await GH.enviar('dados.json',emBase64(JSON.stringify(n)));
   publicado=n;rascunho=null;D=n;gravar('publicado',n);gravar('rascunho',null);
   fechar();desenhar();aviso('Publicado. A equipe recebe assim que o GitHub atualizar o site.');
-  completarIcones().catch(e=>console.error(e));
 }
 function abrirPublicacao(){
   const c=GH.cfg(),p=new URLSearchParams({name:'App Isaias 6.8',description:'Publicar a escala pelo app',expires_in:'365',contents:'write'});
   if(c.dono)p.set('target_name',c.dono);
   modal('Publicar para a equipe',`<p>O que você muda fica só neste aparelho até ser publicado. Há dois jeitos.</p>
   <h3>Direto pelo app</h3>
-  <p>Prepare uma vez só, com a sua conta do GitHub:</p>
+  <p>Prepare uma vez só, com a sua conta do GitHub. O ícone com o logo é gravado junto.</p>
   <ol class="passos">
     <li><a href="https://github.com/settings/personal-access-tokens/new?${esc(p)}" target="_blank" rel="noopener">Abra a página da chave</a>. Ela já vem quase toda preenchida.</li>
     <li>Em “Repository access”, marque “Only select repositories” e escolha o repositório do app.</li>
@@ -282,7 +287,7 @@ function abrirPublicacao(){
   <div class="botoes"><button class="bt" data-acao="baixarDados">Baixar dados.json</button></div>`);
 }
 
-/* ===== 7. INSTALAÇÃO E ÍCONE ===== */
+/* ===== 7. INSTALAÇÃO E ÍCONES ===== */
 let convite=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();convite=e});
 addEventListener('appinstalled',()=>{convite=null;aviso('App instalado.')});
@@ -293,29 +298,65 @@ async function instalar(){
   <h3>iPhone</h3><p>Abra no Safari, toque em Compartilhar e em “Adicionar à Tela de Início”.</p>
   <h3>Computador</h3><p>Abra no Chrome ou no Edge e clique no ícone de instalar, no fim da barra de endereço.</p>`);
 }
-/* o ícone vem pronto no arquivo icone.svg; aqui ele vira PNG para quem precisa */
-async function iconePng(t){
-  const i=await carregarImg('icone.svg');if(!i)return'';
-  const cv=document.createElement('canvas');cv.width=cv.height=t;
-  cv.getContext('2d').drawImage(i,0,0,t,t);
-  return cv.toDataURL('image/png');
+/* Ícones feitos com o arquivo original do logo: inteiro, centralizado e na proporção certa */
+const ICONES=[
+  {src:'icone-192.png',sizes:'192x192',type:'image/png',purpose:'any'},
+  {src:'icone-512.png',sizes:'512x512',type:'image/png',purpose:'any'},
+  {src:'icone-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}
+];
+const novaTela=(l,a)=>{const c=document.createElement('canvas');c.width=l;c.height=a;return c};
+async function iconeDoLogo(t){
+  if(!imgLogo)imgLogo=await carregarImg('logo.png');
+  if(!imgLogo)throw new Error('Não achei o logo. Envie o arquivo do logo para o GitHub com o nome logo.png.');
+  let L=imgLogo.naturalWidth,A=imgLogo.naturalHeight,img=imgLogo;
+  /* mesma escala na largura e na altura; os 24% de margem evitam que o Android corte o logo */
+  const k=t*.76/Math.max(L,A),larg=L*k,alt=A*k;
+  /* logo com fundo transparente fica sobre preto; se o arquivo tiver fundo pintado, o ícone usa a mesma cor */
+  const ponta=novaTela(1,1).getContext('2d');ponta.drawImage(imgLogo,0,0,1,1,0,0,1,1);
+  const p=ponta.getImageData(0,0,1,1).data,fundo=p[3]>250?`rgb(${p[0]},${p[1]},${p[2]})`:'#000';
+  /* diminui pela metade a cada passo, para os traços finos do leão não falharem */
+  while(L/2>larg){
+    L=Math.round(L/2);A=Math.round(A/2);
+    const c=novaTela(L,A);c.getContext('2d').drawImage(img,0,0,L,A);img=c;
+  }
+  const cv=novaTela(t,t),g=cv.getContext('2d');
+  g.fillStyle=fundo;g.fillRect(0,0,t,t);
+  g.imageSmoothingQuality='high';g.drawImage(img,(t-larg)/2,(t-alt)/2,larg,alt);
+  return cv;
 }
+const iconeEmTexto=async t=>(await iconeDoLogo(t)).toDataURL('image/png');
 async function ajustarIcone(){
-  const p=await iconePng(180);if(!p)return;
-  $('link[rel="icon"]').href='icone.svg';
-  $('link[rel="apple-touch-icon"]').href=p;
+  const p=await iconeEmTexto(180);
+  $('link[rel="icon"]').href=p;$('link[rel="apple-touch-icon"]').href=p;
 }
-/* na primeira publicação, grava as versões PNG no GitHub para os navegadores que não aceitam SVG */
-async function completarIcones(){
-  const r=await GH.pedir('icone-512.png','application/vnd.github.object+json');
-  if(r.status!==404)return;
-  const a=await iconePng(192),b=await iconePng(512);if(!a||!b)return;
+async function enviarIcones(){
+  for(const t of[192,512])await GH.enviar('icone-'+t+'.png',(await iconeEmTexto(t)).split(',')[1]);
+  /* confere se o manifest usa estes ícones e corrige se precisar */
   const m=await(await fetch('manifest.webmanifest',{cache:'no-store'})).json();
-  await GH.enviar('icone-192.png',a.split(',')[1]);
-  await GH.enviar('icone-512.png',b.split(',')[1]);
-  const png=(t,uso)=>({src:'icone-'+t+'.png',sizes:t+'x'+t,type:'image/png',purpose:uso});
-  m.icons=[png(192,'any'),png(512,'any'),png(512,'maskable')];
+  if(m.icons.length===ICONES.length&&m.icons.every((x,i)=>x.src===ICONES[i].src))return;
+  m.icons=ICONES;
   await GH.enviar('manifest.webmanifest',emBase64(JSON.stringify(m,null,2)));
+}
+async function abrirIcones(){
+  const grande=await iconeEmTexto(512),pequeno=await iconeEmTexto(192);
+  modal('Ícones do app',`<p>Feitos com o arquivo original do logo, inteiro e na proporção certa.</p>
+  <div class="icones"><img class="icone-g" src="${grande}" alt="Ícone grande com o logo do projeto"><img class="icone-p" src="${pequeno}" alt="Ícone no tamanho do celular"></div>
+  <h3>Gravar pelo app</h3><p>O app coloca os arquivos no GitHub por você. Na primeira vez, ele pede a chave.</p>
+  <div class="botoes"><button class="bt cheio" data-acao="gravarIcones">Gravar no GitHub</button></div>
+  <h3>Gravar à mão</h3><ol class="passos"><li>Baixe os dois arquivos aqui embaixo.</li><li>No repositório, toque em “Add file” e em “Upload files”.</li><li>Escolha os dois arquivos e toque em “Commit changes”.</li></ol>
+  <div class="botoes"><button class="bt" data-acao="baixarIcone" data-t="192">Baixar icone-192.png</button><button class="bt" data-acao="baixarIcone" data-t="512">Baixar icone-512.png</button></div>`);
+}
+/* enquanto os ícones não estiverem no GitHub, a tela inicial mostra o que falta */
+async function verIcones(){
+  if(!navigator.onLine||ler('iconesOk',false))return;
+  let r;try{r=await fetch('icone-512.png',{method:'HEAD',cache:'no-store'})}catch(e){return}
+  if(r.ok)return gravar('iconesOk',true);
+  if(r.status!==404)return;
+  let html;
+  try{html=`<section class="papel festa"><img class="icone-p" src="${await iconeEmTexto(192)}" alt="Ícone do app com o logo do projeto"><div><h2>Falta gravar o ícone</h2><p>Ele já está pronto, com o logo original. Depois de gravado, o app pode ser instalado.</p><div class="botoes"><button class="bt cheio" data-acao="abrirIcones">Gravar o ícone</button></div></div></section>`}
+  catch(e){html='<section class="papel"><h2>Falta o logo</h2><p>Envie o arquivo do logo para o GitHub com o nome logo.png, junto com os outros arquivos.</p></section>'}
+  const alvo=$('#passoIcones');if(!alvo)return;
+  alvo.innerHTML=html;alvo.hidden=false;
 }
 
 /* ===== 8. TELAS ===== */
@@ -332,6 +373,10 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .mt .bt{margin-top:12px}
 .passos{margin:12px 0;padding-left:22px;list-style:decimal}
 .passos li{margin-bottom:10px}
+.icones{display:flex;align-items:flex-end;gap:20px;margin:18px 0}
+.icone-g,.icone-p{flex:none;border:1px solid #000}
+.icone-g{width:180px;height:180px;border-radius:40px}
+.icone-p{width:96px;height:96px;border-radius:21px}
 @media(min-width:900px){.mt{grid-template-columns:104px 1fr}.mt-nomes{grid-template-columns:repeat(4,1fr)}}
 </style>`);
 const rosto=m=>m.foto&&m.foto.startsWith('data:image/')?`<img class="rosto" src="${m.foto}" alt="">`:`<span class="rosto" aria-hidden="true">${esc((m.nome||'?').charAt(0))}</span>`;
@@ -346,6 +391,7 @@ function telaInicio(){
   const nivers=D.membros.filter(m=>m.nasc).map(m=>({m,d:proximoNiver(m.nasc)})).sort((a,b)=>a.d<b.d?-1:1);
   const datas=eu?minhasDatas(eu.id,4):[];
   return`<header class="capa larga"><img src="logo.png" alt="Logo do Projeto Isaías 6:8" onerror="this.hidden=true"><div><h1>Projeto Isaías 6:8</h1><p>Eis-me aqui, envia-me a mim.</p></div></header>
+  <div id="passoIcones" class="larga" hidden></div>
   ${instalado()?'':'<button class="bt cheio larga" data-acao="instalar">Instalar no celular ou no PC</button>'}
   ${nivers.filter(x=>x.d===h).map(({m})=>`<section class="papel larga festa">${rosto(m)}<div><h2>Hoje é aniversário de ${esc(m.nome)}</h2><button class="bt cheio" data-acao="arteNiver" data-id="${esc(m.id)}">Enviar arte de aniversário</button></div></section>`).join('')}
   ${e?`<section class="tinta recorte"><h2>${falta===0?'O evangelismo é hoje':falta===1?'O evangelismo é amanhã':'Faltam '+falta+' dias para o evangelismo'}</h2>
@@ -436,7 +482,7 @@ function telaMais(){
   <section class="tinta"><h2>Ofertas por Pix</h2><p class="chave">${TELEFONE}</p><p>Chave do tipo celular. Confira o nome de quem recebe antes de confirmar no seu banco.</p><div class="botoes"><button class="bt cheio" data-acao="pix">Copiar chave Pix</button></div></section>
   <section class="papel"><h2>Área da liderança</h2>${lider()?`<p>A edição está liberada neste aparelho. A equipe só recebe depois que você publica.</p>
     <div class="botoes"><button class="bt cheio" data-acao="montar">Montar escala</button><button class="bt cheio" data-acao="publicar">Publicar para a equipe</button></div>
-    <div class="botoes"><button class="bt" data-acao="editarMembro" data-id="">Incluir membro</button><button class="bt" data-acao="editarEvento" data-id="">Incluir evento</button><button class="bt" data-acao="rodizio">Ordem do rodízio</button><button class="bt" data-acao="lideranca">Editar liderança</button><button class="bt" data-acao="mensagem">Mensagem de aniversário</button><button class="bt" data-acao="abrirPublicacao">Chave do GitHub</button><button class="bt" data-acao="baixarDados">Baixar cópia dos dados</button><label class="bt">Restaurar cópia<input class="vh" type="file" accept=".json,application/json" data-muda="restaurar"></label><button class="bt" data-acao="sairLider">Sair da área da liderança</button></div>`
+    <div class="botoes"><button class="bt" data-acao="editarMembro" data-id="">Incluir membro</button><button class="bt" data-acao="editarEvento" data-id="">Incluir evento</button><button class="bt" data-acao="rodizio">Ordem do rodízio</button><button class="bt" data-acao="lideranca">Editar liderança</button><button class="bt" data-acao="mensagem">Mensagem de aniversário</button><button class="bt" data-acao="abrirIcones">Ícones do app</button><button class="bt" data-acao="abrirPublicacao">Chave do GitHub</button><button class="bt" data-acao="baixarDados">Baixar cópia dos dados</button><label class="bt">Restaurar cópia<input class="vh" type="file" accept=".json,application/json" data-muda="restaurar"></label><button class="bt" data-acao="sairLider">Sair da área da liderança</button></div>`
     :'<p>Para montar a escala, incluir membros com foto, marcar eventos e publicar para a equipe.</p><div class="botoes"><button class="bt cheio" data-acao="ligarLider">Liberar edição neste aparelho</button></div>'}</section>
   <section class="papel"><h2>Este app</h2><div class="botoes"><button class="bt" data-acao="instalar">Instalar</button><button class="bt" data-acao="convidar">Enviar o app para alguém</button><button class="bt" data-acao="versoes">Baixar Bíblias</button></div><p class="nota">Versão ${APP_VERSAO} do app.</p></section>
   <section class="papel larga"><h2>Créditos das Bíblias</h2><p>Biblica® Open Nova Bíblia Viva™, © 2007, 2010 Biblica, Inc., original em biblica.com e open.bible, licença <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt_BR" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Bíblia Livre (BLIVRE), © 2018 Diego Santos, Mario Sérgio e Marco Teles, licença <a href="https://creativecommons.org/licenses/by/4.0/deed.pt_BR" target="_blank" rel="noopener">CC BY 4.0</a>. Bíblia Livre para Todos, © 2022 Free Bible Ministry, Inc., e Tradução para Tradutores, licença CC BY-SA 4.0. Bíblia Portuguesa Mundial, domínio público. Textos entregues pela <a href="https://bible.helloao.org" target="_blank" rel="noopener">Free Use Bible API</a>.</p></section>`;
@@ -449,7 +495,7 @@ function desenhar(){
   const faixa=rascunho&&r!=='montar'?'<section class="papel larga"><p><b>Há mudanças que só este aparelho está vendo.</b></p><div class="botoes"><button class="bt cheio" data-acao="publicar">Publicar para a equipe</button><button class="bt" data-acao="descartar">Descartar mudanças</button></div></section>':'';
   $('#tela').innerHTML=faixa+TELAS[r]();
   document.querySelectorAll('#nav a').forEach(a=>{if(a.hash==='#'+aba)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  if(r==='inicio')montarVersiculo().catch(e=>console.error(e));
+  if(r==='inicio'){montarVersiculo().catch(e=>console.error(e));verIcones().catch(e=>console.error(e))}
   if(r==='biblia')montarCapitulo();
 }
 
@@ -480,7 +526,7 @@ function abrirMembro(id){
 async function reduzirFoto(arq){
   const url=URL.createObjectURL(arq),i=await carregarImg(url);
   if(!i)throw new Error('Não foi possível abrir esta foto. Use JPG ou PNG.');
-  const l=Math.min(i.naturalWidth,i.naturalHeight),cv=document.createElement('canvas');cv.width=cv.height=400;
+  const l=Math.min(i.naturalWidth,i.naturalHeight),cv=novaTela(400,400);
   cv.getContext('2d').drawImage(i,(i.naturalWidth-l)/2,(i.naturalHeight-l)*.3,l,l,0,0,400,400);
   URL.revokeObjectURL(url);
   return cv.toDataURL('image/jpeg',.8);
@@ -515,12 +561,20 @@ function pintarRodizio(){
 
 /* ===== 10. AÇÕES DOS BOTÕES ===== */
 const acoes={
-  fechar,publicar,abrirPublicacao,instalar,enviarArte,procurarVersoes,
+  fechar,publicar,abrirPublicacao,instalar,abrirIcones,enviarArte,procurarVersoes,
   descartar(){if(confirm('Descartar as mudanças que ainda não foram publicadas?')){rascunho=null;gravar('rascunho',null);D=publicado;desenhar()}},
   ligarLider(){gravar('lider',true);desenhar()},
   sairLider(){gravar('lider',null);desenhar()},
   trocarEu(){gravar('eu',null);desenhar()},
   mes(el){const{a,m}=mesAberto(),d=new Date(a,m+Number(el.dataset.n),1,12);mesVisto={a:d.getFullYear(),m:d.getMonth()};desenhar()},
+
+  async gravarIcones(){
+    if(!GH.cfg().token)return abrirPublicacao();
+    aviso('Gravando os ícones…');
+    await enviarIcones();gravar('iconesOk',true);
+    fechar();desenhar();aviso('Ícones gravados. Eles valem assim que o GitHub atualizar o site.');
+  },
+  async baixarIcone(el){const t=Number(el.dataset.t),cv=await iconeDoLogo(t);cv.toBlob(b=>baixar(b,'icone-'+t+'.png'),'image/png')},
 
   montar(){if(!liberar())return;if(rota()==='montar')desenhar();else location.hash='montar'},
   limparMes(){
