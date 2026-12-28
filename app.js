@@ -503,9 +503,8 @@ function desenhar(){
 /* na primeira edição, o app pergunta e libera este aparelho */
 const liberar=()=>{
   if(lider())return true;
-  if(!confirm('Esta parte é da liderança. Liberar a edição neste aparelho?'))return false;
-  gravar('lider',true);desenhar();
-  return true;
+    aviso('Esta parte é da liderança. Para editar, conecte a chave na aba Mais.');
+  return false;
 };
 let fotoEdit='',rod=null;
 function abrirMembro(id){
