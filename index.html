@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Projeto Isaías 6:8</title>
+<meta name="description" content="Escala, equipe, agenda, Bíblia e versículo do dia do projeto de evangelismo Isaías 6:8.">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Isaías 6:8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=League+Gothic&family=Libre+Franklin:wght@400..900&display=swap">
+<style>
+:root{
+  --vermelho:#ED3237; --apagado:#595959; --barra:66px;
+  --cartaz:"League Gothic","Arial Narrow",Impact,sans-serif;
+  --corrido:"Libre Franklin",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{background:#000;-webkit-text-size-adjust:100%}
+body{margin:0;background:#000;color:#fff;font:400 16px/1.5 var(--corrido);padding-bottom:calc(var(--barra) + env(safe-area-inset-bottom))}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}
+ul,ol{list-style:none}
+h1,h2,h3{font-family:var(--cartaz);font-weight:400;line-height:1;overflow-wrap:anywhere}
+h1{font-size:clamp(54px,16vw,92px);line-height:.9}
+h2{font-size:38px;margin-bottom:12px}
+h3{font-size:28px;margin:22px 0 8px}
+button,input,select,textarea{font:inherit;color:inherit;border-radius:0}
+button{cursor:pointer}
+a{color:inherit}
+img,canvas{display:block;max-width:100%}
+mark{background:#000;color:#fff;padding:0 .18em}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--vermelho);outline-offset:2px}
+.tinta :focus-visible,.selecao :focus-visible{outline-color:#fff}
+
+/* fundo preto, cartazes de papel branco e de tinta vermelha */
+main{display:grid;gap:14px;max-width:640px;margin:0 auto;padding:14px 14px 30px}
+main>*{min-width:0}
+.papel{background:#fff;color:#000;padding:20px}
+.tinta{background:var(--vermelho);color:#000;padding:26px 20px 30px}
+.recorte{clip-path:polygon(0 5px,11% 0,27% 6px,46% 1px,63% 7px,82% 2px,100% 6px,100% calc(100% - 4px),86% 100%,69% calc(100% - 6px),51% calc(100% - 1px),33% calc(100% - 7px),14% calc(100% - 2px),0 calc(100% - 6px))}
+.nota,.papel small,dialog small{color:var(--apagado);font-size:14px}
+.nota{margin-top:10px}
+.capa{display:flex;align-items:flex-end;gap:16px;padding:8px 0 10px}
+.capa img{width:52%;max-width:320px}
+.capa div{flex:1;min-width:0}
+.capa p{margin-top:12px}
+
+/* botões */
+.bt{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:6px 18px;border:2px solid currentColor;background:none;font-weight:700;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer}
+.bt.cheio{background:#fff;color:#000;border-color:#fff}
+.papel .bt.cheio,.tinta .bt.cheio,.selecao .bt.cheio,dialog .bt.cheio{background:#000;color:#fff;border-color:#000}
+.bt.mini{min-height:44px;padding:4px 12px;font-size:14px}
+.bt:disabled{opacity:.55}
+.bt:focus-within{outline:3px solid var(--vermelho);outline-offset:2px}
+.botoes{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.botoes .bt{flex:1 1 auto}
+.botoes .mini{flex:0 1 auto}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+
+/* cartaz da sexta */
+.data{display:flex;align-items:flex-end;gap:16px;margin-top:18px;font-family:var(--cartaz)}
+.data b{font-weight:400;font-size:clamp(170px,50vw,230px);line-height:.8;color:#fff}
+.data span{font-size:42px;line-height:1}
+.papeis{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px}
+.papeis dt{font-size:14px;font-weight:700}
+.papeis dd{font:400 38px/1 var(--cartaz);overflow-wrap:anywhere}
+.papeis dd small{display:block;margin-top:6px;font:500 14px/1.35 var(--corrido);color:inherit}
+.local{margin-top:14px;font-weight:600}
+
+/* listas e escala do mês */
+.linhas>li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:2px solid #000}
+.linhas>li:first-child{border-top:0;padding-top:0}
+.linhas .corpo{flex:1;min-width:0}
+.linhas b,.linhas small{display:block}
+.mes{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0}
+.mes h1{text-align:center;text-transform:capitalize}
+.mes h1 small{display:block;font:600 17px/1.3 var(--corrido)}
+.seta{flex:none;width:54px;height:54px;border:2px solid #fff;background:none;font:400 40px/1 var(--cartaz)}
+.sexta{display:grid;grid-template-columns:72px 1fr;gap:0 14px;padding:20px 0;border-top:3px solid #000}
+.sexta:first-child{padding-top:0;border-top:0}
+.sexta .dia{font:400 92px/.82 var(--cartaz);color:var(--vermelho)}
+.sexta .papeis{margin:0}
+.sexta .papeis dd{font-size:31px}
+
+/* equipe */
+.rosto{display:grid;place-items:center;flex:none;width:52px;height:52px;object-fit:cover;background:var(--vermelho);color:#fff;font:400 30px/1 var(--cartaz)}
+.equipe{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:14px}
+.membro{display:block;width:100%;height:100%;padding:0 0 14px;border:0;background:#fff;color:#000;text-align:left}
+.membro .rosto{width:100%;height:auto;aspect-ratio:1;font-size:96px}
+.membro b{display:block;margin:12px 12px 0;font:400 32px/1 var(--cartaz)}
+.membro small{display:block;margin:6px 12px 0;color:var(--apagado);font-size:14px}
+.membro.fora b{color:var(--vermelho)}
+.festa,.ficha,.foto-edit{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.festa .rosto,.ficha .rosto,.foto-edit .rosto{width:110px;height:110px;font-size:64px}
+.festa div,.ficha div{flex:1;min-width:180px}
+.foto-edit{margin-bottom:16px}
+
+/* formulários */
+.campo{display:block;margin-bottom:16px;font-weight:600}
+.campo input,.campo select,.campo textarea,.entrada,.busca input,.onde select{width:100%;min-height:48px;padding:10px 12px;border:2px solid #000;background:#fff;color:#000;font-size:16px;font-weight:400}
+.campo input,.campo select,.campo textarea{display:block;margin-top:6px}
+.entrada{margin-top:12px}
+.dupla{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.marcar{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-weight:600}
+.marcar input{flex:none;width:24px;height:24px;accent-color:#000}
+.chave{font:400 44px/1 var(--cartaz);margin-bottom:8px}
+
+/* Bíblia */
+.busca{display:flex;gap:8px}
+.busca input{flex:1;min-width:0}
+.onde{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin:12px 0 20px}
+.onde select:first-child{grid-column:1/-1}
+.leitura{max-width:68ch;margin-top:14px;font-size:19px;line-height:1.65}
+.vs{padding:3px 8px;margin:0 -8px;cursor:pointer}
+.vs sup{font-size:.62em;font-weight:700}
+.vs[aria-pressed=true]{background:#000;color:#fff}
+.selecao{position:fixed;z-index:6;left:0;right:0;bottom:calc(var(--barra) + env(safe-area-inset-bottom));padding:12px 14px;background:var(--vermelho);color:#000}
+.selecao .botoes{margin-top:8px}
+.achado{display:block;width:100%;padding:0;border:0;background:none;text-align:left}
+
+/* janela */
+dialog{width:min(620px,100vw);max-width:none;max-height:92vh;margin:auto;padding:0;border:0;background:#fff;color:#000;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.8)}
+.dlg-topo{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;background:#fff;border-bottom:2px solid #000}
+.dlg-topo h2{margin:0}
+.x{flex:none;width:44px;height:44px;border:0;background:none;font-size:34px;line-height:1}
+#dlgCorpo{padding:20px}
+#dlgCorpo canvas{max-height:58vh;margin:0 auto}
+#aviso{position:fixed;z-index:20;left:14px;right:14px;bottom:calc(var(--barra) + 16px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;padding:14px 16px;background:#fff;color:#000;border:2px solid #000;border-left:10px solid var(--vermelho);font-weight:600}
+
+/* menu */
+#nav{position:fixed;z-index:5;left:0;right:0;bottom:0;display:flex;background:#000;border-top:2px solid #fff;padding-bottom:env(safe-area-inset-bottom)}
+#nav a{flex:1;height:var(--barra);display:grid;place-content:center;justify-items:center;gap:3px;color:#c4c4c4;font-size:13px;font-weight:600;text-decoration:none}
+#nav svg{width:24px;height:24px}
+#nav a[aria-current]{background:#fff;color:#000}
+#nav img{display:none}
+
+@media(max-width:640px){
+  dialog{width:100vw;height:100vh;height:100dvh;max-height:none;margin:0}
+}
+@media(min-width:900px){
+  body{padding:0 0 0 210px}
+  main{grid-template-columns:1fr 1fr;align-items:start;max-width:1080px;padding:28px}
+  .larga{grid-column:1/-1}
+  #nav{right:auto;top:0;width:210px;flex-direction:column;border-top:0;border-right:2px solid #fff;padding:24px 0}
+  #nav img{display:block;width:120px;margin:0 22px 22px}
+  #nav a{flex:none;height:56px;display:flex;justify-content:flex-start;align-items:center;gap:12px;padding:0 22px;font-size:16px}
+  .selecao{left:210px;bottom:0}
+  #aviso{bottom:20px}
+}
+</style>
+</head>
+<body>
+<nav id="nav" aria-label="Menu principal"></nav>
+<main id="tela"></main>
+<dialog id="dlg" aria-labelledby="dlgTitulo">
+  <div class="dlg-topo"><h2 id="dlgTitulo"></h2><button class="x" data-acao="fechar" aria-label="Fechar">×</button></div>
+  <div id="dlgCorpo"></div>
+</dialog>
+<script src="artes.js"></script>
+<script src="biblia.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
